@@ -19,6 +19,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from config import GATE_SLACK_HOURS
+
 BASE = "https://comtradeapi.un.org/public/v1/preview/C/M/HS"
 
 REPORTERS = {
@@ -99,7 +101,7 @@ def maybe_refresh(conn, db) -> bool:
     last = db.get_meta(conn, "comtrade_last_fetch")
     if last:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(last)
-        if age < timedelta(days=REFRESH_DAYS):
+        if age < timedelta(days=REFRESH_DAYS, hours=-GATE_SLACK_HOURS):
             print(f"  Comtrade data is {age.days}d old — skipping (refreshes every {REFRESH_DAYS}d)")
             return False
     rows = fetch_trade_flows(conn)

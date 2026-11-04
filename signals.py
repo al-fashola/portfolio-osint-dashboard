@@ -28,6 +28,7 @@ from config import (
     CONFERENCE_ALERT_DAYS,
     CONFERENCE_DIGEST_DAYS,
     NEWS_LOOKBACK_HOURS,
+    ALERT_SESSION_DAYS,
     NEWS_PER_TICKER,
 )
 
@@ -342,6 +343,25 @@ def attention_series(conn, ticker: str):
     ).fetchall()
 
 
+def session_stats(conn, ticker: str) -> list[dict]:
+    """1d move and volume vs prior 30 sessions for each recent session, oldest first.
+    Runs are days apart, so a look at the latest session alone would miss the others."""
+    rows = conn.execute(
+        "SELECT date, close, volume FROM prices WHERE ticker=? AND close IS NOT NULL ORDER BY date DESC LIMIT 45",
+        (ticker,),
+    ).fetchall()
+    cutoff = _days_ago(ALERT_SESSION_DAYS)
+    out = []
+    for i, r in enumerate(rows[:-1]):
+        if r["date"][:10] < cutoff:
+            break
+        vols = [p["volume"] for p in rows[i + 1:i + 31] if p["volume"]]
+        out.append({"date": r["date"][:10],
+                    "pct": (r["close"] / rows[i + 1]["close"] - 1) * 100 if rows[i + 1]["close"] else None,
+                    "vol_ratio": r["volume"] / (sum(vols) / len(vols)) if vols and r["volume"] else None})
+    return out[::-1]
+
+
 def macro_snapshot(conn) -> list[dict]:
     """Latest close + 1d/5d change for the macro context instruments."""
     out = []
@@ -361,7 +381,7 @@ def macro_snapshot(conn) -> list[dict]:
     return out
 
 
-def macro_news(conn, hours: int = 48, limit: int = 8):
+def macro_news(conn, hours: int = NEWS_LOOKBACK_HOURS, limit: int = 8):
     """Fresh macro-topic headlines (stored under pseudo-ticker _MACRO)."""
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     return conn.execute(
@@ -441,13 +461,25 @@ def build_alerts(conn) -> list[dict]:
     def add(ticker, kind, message):
         alerts.append({"ticker": ticker, "kind": kind, "message": message})
 
+    # A session's alert shows for one run cycle, then is dropped as already reported.
+    cycle = db.get_meta(conn, "alert_cycle_start") or conn.execute(
+        "SELECT MAX(substr(run_ts,1,10)) d FROM alerts").fetchone()["d"] or ""
+
+    def add_session(ticker, kind, message):
+        seen = conn.execute(
+            "SELECT 1 FROM alerts WHERE substr(run_ts,1,10)<? AND kind=? AND message=? LIMIT 1",
+            (cycle, kind, message),
+        ).fetchone()
+        if not seen:
+            add(ticker, kind, message)
+
     for ticker in TICKERS:
-        snap = ticker_snapshot(conn, ticker)
-        if snap["pct_1d"] is not None and abs(snap["pct_1d"]) >= PRICE_MOVE_ALERT_PCT:
-            arrow = "▲" if snap["pct_1d"] > 0 else "▼"
-            add(ticker, "price", f"{arrow} **{ticker}** moved {snap['pct_1d']:+.1f}% on the last session")
-        if snap["vol_ratio"] is not None and snap["vol_ratio"] >= VOLUME_RATIO_ALERT:
-            add(ticker, "volume", f"📊 **{ticker}** volume {snap['vol_ratio']:.1f}x its 30-day average")
+        for s in session_stats(conn, ticker):
+            if s["pct"] is not None and abs(s["pct"]) >= PRICE_MOVE_ALERT_PCT:
+                arrow = "▲" if s["pct"] > 0 else "▼"
+                add_session(ticker, "price", f"{arrow} **{ticker}** moved {s['pct']:+.1f}% on {s['date']}")
+            if s["vol_ratio"] is not None and s["vol_ratio"] >= VOLUME_RATIO_ALERT:
+                add_session(ticker, "volume", f"📊 **{ticker}** volume {s['vol_ratio']:.1f}x its 30-day average on {s['date']}")
 
         for f in recent_filings(conn, ticker):
             if f["form"] != "4":
@@ -545,9 +577,10 @@ def build_alerts(conn) -> list[dict]:
             if m["close"] is not None and m["close"] >= VIX_ALERT_LEVEL:
                 add(None, "macro", f"🌍 **VIX at {m['close']:.0f}** — stressed regime; expect gap risk in the small caps")
             continue  # VIX % moves are noise; level is the signal
-        if m["pct_1d"] is not None and abs(m["pct_1d"]) >= MACRO_MOVE_ALERT_PCT:
-            arrow = "▲" if m["pct_1d"] > 0 else "▼"
-            add(None, "macro", f"🌍 {arrow} **{m['name']}** {m['pct_1d']:+.1f}% on the last session")
+        for s in session_stats(conn, m["ticker"]):
+            if s["pct"] is not None and abs(s["pct"]) >= MACRO_MOVE_ALERT_PCT:
+                arrow = "▲" if s["pct"] > 0 else "▼"
+                add_session(None, "macro", f"🌍 {arrow} **{m['name']}** {s['pct']:+.1f}% on {s['date']}")
 
     for t in trade_yoy(conn):
         if t["yoy"] is not None and abs(t["yoy"]) >= TRADE_YOY_ALERT_PCT:
@@ -559,7 +592,7 @@ def build_alerts(conn) -> list[dict]:
     # NBIS falsifier 3 instrument: Nebius changed its public GPU price band.
     labels = {"spot_floor": "spot floor", "on_demand": "on-demand", "spot_current": "spot price"}
     # Alert only off a fresh snapshot (it is weekly) — otherwise one change would
-    # re-alert on every daily run until the next snapshot lands.
+    # re-alert on every run until the next snapshot lands.
     fresh_after = (datetime.now(timezone.utc) - timedelta(days=2)).date().isoformat()
     for c in db.nebius_price_changes(conn):
         if c["date"] < fresh_after:

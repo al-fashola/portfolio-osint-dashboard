@@ -89,6 +89,8 @@ EDGAR_USER_AGENT = "Personal Portfolio Research alameenfashola@gmail.com"
 
 # Signal thresholds
 PRICE_MOVE_ALERT_PCT = 3.0      # 1-day move that triggers an alert
+ALERT_SESSION_DAYS = 7          # sessions this recent can alert; each alerts once, so runs can be days apart
+GATE_SLACK_HOURS = 6            # refresh gates fire this early, so a run a few minutes short of N days still refreshes
 VOLUME_RATIO_ALERT = 2.0        # volume vs 30-day average
 FILING_LOOKBACK_DAYS = 7        # "new filing" window for digest alerts
 INSIDER_CLUSTER_DAYS = 14       # window for insider transaction alerts
@@ -104,8 +106,8 @@ SOCIAL_SKEW_ALERT = 0.85        # bull/(bull+bear) above this (or below 1-this) 
 GDELT_VOLUME_SPIKE = 3.0        # yesterday's article volume vs trailing-week avg
 ASYM_MIN_ATTRACTIVE = 3.0       # user-defined asymmetry at/above this is flagged attractive
 ASYM_POOR = 1.0                 # below this, downside exceeds upside — flagged
-NEWS_LOOKBACK_HOURS = 48        # headlines considered "fresh"
-NEWS_PER_TICKER = 3             # headlines per ticker in digest
+NEWS_LOOKBACK_HOURS = 96        # headlines considered "fresh" (runs are 3-4 days apart)
+NEWS_PER_TICKER = 5             # headlines per ticker in digest
 
 # Which EDGAR forms we care about
 FORMS_OF_INTEREST = {"8-K", "10-K", "10-Q", "4", "SC 13D", "SC 13G", "6-K", "20-F", "S-1", "424B5"}
