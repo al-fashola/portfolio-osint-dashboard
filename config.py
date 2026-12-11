@@ -49,6 +49,11 @@ TICKERS = {
     "COHR":     {"name": "Coherent Corp",                      "query": '"Coherent Corp" OR "Coherent optical"', "us_ticker": "COHR"},
     # --- NAND/HBF addition 2026-08-13 (user request) ---
     "SNDK":     {"name": "Sandisk Corporation",                "query": '"Sandisk"',               "us_ticker": "SNDK"},
+    # --- Brazil sleeve 2026-11-27 (user request) ---
+    "EWZ":      {"name": "iShares MSCI Brazil ETF",            "query": '"iShares MSCI Brazil" OR "EWZ ETF"', "us_ticker": None},
+    "NU":       {"name": "Nu Holdings (Nubank)",               "query": '"Nu Holdings" OR "Nubank"', "us_ticker": "NU"},
+    "INTR":     {"name": "Inter&Co",                           "query": '"Inter&Co" OR "Banco Inter"', "us_ticker": "INTR"},
+    "XP":       {"name": "XP Inc.",                            "query": '"XP Inc"',                "us_ticker": "XP"},
 }
 
 # Macro context instruments — tracked for the digest/dashboard "considerations"
@@ -60,6 +65,7 @@ MACRO_TICKERS = {
     "^VIX":   "VIX (fear gauge)",
     "^TNX":   "US 10Y Treasury yield (x10)",
     "KRW=X":  "USD/KRW (Korea FX, EWY translation)",
+    "BRL=X":  "USD/BRL (Brazil FX, EWZ/NU/INTR/XP translation)",
 }
 
 # Standing macro news queries (Google News RSS), stored under pseudo-ticker _MACRO.
@@ -70,6 +76,7 @@ MACRO_NEWS_QUERIES = [
     'AI datacenter capex spending',
     'tariffs trade policy technology',
     'South Korea memory chips policy',
+    'Brazil Selic central bank rates',
 ]
 
 MACRO_MOVE_ALERT_PCT = 2.0      # 1-day index move that triggers a macro alert
